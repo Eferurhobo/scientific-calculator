@@ -14,7 +14,11 @@ jobs:
     name: Android APK
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - name: Get code
+        # actions/checkout cannot fetch SHA-256 repositories yet, so clone directly
+        run: |
+          git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" src
+          shopt -s dotglob && mv src/* . && rmdir src
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -43,7 +47,11 @@ jobs:
     name: iOS app (unsigned)
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
+      - name: Get code
+        # actions/checkout cannot fetch SHA-256 repositories yet, so clone directly
+        run: |
+          git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" src
+          shopt -s dotglob && mv src/* . && rmdir src
       - uses: actions/setup-node@v5
         with:
           node-version: 24
