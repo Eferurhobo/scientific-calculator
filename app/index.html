@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121419">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Scientific calculator</title>
+<meta name="claude:search" content="A mobile scientific calculator with a normal keypad, a scientific keypad, memory and history. It has a library of maths, money and physics formulas plus physical constants; every formula can solve for any of its variables, and you can add your own. Favourite functions, constants and formulas can be pinned as shortcut chips above the keys. Looks like a polished phone calculator app, with themes and accent colours.">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Calculator">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  --acc:#ff5a4e;--on:#fff;--ks:1;
+  --bg:light-dark(#f2f3f6,#111318);--ink:light-dark(#14161b,#f2f3f5);--mute:light-dark(#686e7a,#8b909c);
+  --key:light-dark(#ffffff,#1f2229);--key2:light-dark(#e3e6eb,#2c3039);--line:light-dark(#dde0e6,#272b34);--card:light-dark(#ffffff,#1a1d23);
+  margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,-apple-system,sans-serif;overflow:hidden;
+}
+body[data-t=light]{color-scheme:light}body[data-t=dark]{color-scheme:dark}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.app{height:100dvh;max-width:480px;margin:0 auto;display:flex;flex-direction:column;
+  padding:max(env(safe-area-inset-top),var(--safe-area-inset-top,0px)) max(env(safe-area-inset-right),var(--safe-area-inset-right,0px)) max(env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px)) max(env(safe-area-inset-left),var(--safe-area-inset-left,0px))}
+header{display:flex;align-items:center;gap:6px;padding:8px 12px 4px}
+.tabs{display:flex;flex:1;background:var(--key2);border-radius:13px;padding:3px}
+.tabs button{flex:1;border:0;background:none;color:var(--mute);font-weight:500;font-size:14px;height:38px;border-radius:10px}
+.tabs button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0000002a}
+.icon{width:44px;height:44px;border:0;background:none;color:var(--mute);border-radius:12px;display:grid;place-items:center;flex:none}
+.icon[aria-selected=true]{color:var(--acc);background:var(--key2)}
+main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.view{flex:1;display:none;flex-direction:column;overflow:hidden}
+.view.on{display:flex}
+
+/* calculator */
+.display{flex:1;min-height:92px;display:flex;flex-direction:column;justify-content:flex-end;padding:4px 20px 6px;overflow:hidden}
+.dtop{display:flex;gap:6px;align-items:center;margin-bottom:auto;padding-top:4px}
+.pill{border:0;background:var(--key2);color:var(--mute);font-size:12px;font-weight:600;height:28px;padding:0 10px;border-radius:99px;display:inline-flex;align-items:center}
+.pill.m{background:color-mix(in srgb,var(--acc) 20%,transparent);color:var(--acc)}
+.pill[hidden]{display:none}
+.dtop .sp{flex:1}
+.expr{font-family:'Space Grotesk',Inter,sans-serif;text-align:right;overflow-wrap:anywhere;max-height:3.4em;overflow-y:auto;line-height:1.15;font-size:38px;transition:font-size .12s,color .12s}
+.res{font-family:'Space Grotesk',Inter,sans-serif;text-align:right;white-space:nowrap;overflow-x:auto;scrollbar-width:none;line-height:1.2;font-size:26px;color:var(--mute);min-height:1.2em;transition:font-size .12s,color .12s}
+.display.done .expr,.display.idle .expr{font-size:20px!important;color:var(--mute)}
+.display.done .res,.display.idle .res{color:var(--ink)}
+.display.err .res{color:var(--acc);font-size:22px!important}
+.shake{animation:shk .3s}
+@keyframes shk{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.shortcuts{display:flex;gap:8px;overflow-x:auto;padding:6px 14px;scrollbar-width:none;flex:none}
+.shortcuts::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:0 14px;height:36px;font-size:14px;font-weight:500;white-space:nowrap}
+.chip.f{border-color:color-mix(in srgb,var(--acc) 50%,var(--line));color:var(--acc)}
+.chip.c{font-family:'Space Grotesk',Inter,sans-serif}
+.chip.add{color:var(--mute);border-style:dashed}
+.sci{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;padding:4px 14px 2px;flex:none}
+.sci[hidden]{display:none}
+.pad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:8px 14px 12px;flex:none}
+.k{border:0;border-radius:20px;background:var(--key);font:400 27px 'Space Grotesk',Inter,sans-serif;
+  height:calc(var(--ks)*clamp(46px,7.4dvh,66px));box-shadow:0 1px 0 #00000012,0 1px 2px #0000000d;
+  transition:transform .06s,filter .12s;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#v-calc.nosci .pad .k{height:calc(var(--ks)*clamp(54px,9.6dvh,82px))}
+.sci .k{height:calc(var(--ks)*clamp(32px,4.8dvh,44px));font:500 15px Inter,sans-serif;border-radius:12px;background:var(--key2);box-shadow:none}
+.k:active{transform:scale(.94);filter:brightness(1.12)}
+.k.fn{background:var(--key2)}
+.k.op{background:color-mix(in srgb,var(--acc) 16%,var(--key));color:var(--acc);font-size:31px}
+.k.eq{background:var(--acc);color:var(--on);font-size:32px}
+.sci .k.on{background:var(--acc);color:var(--on)}
+.sci .k.alt{color:var(--acc)}
+
+/* lists */
+.list{flex:1;overflow-y:auto;padding:4px 14px 96px;-webkit-overflow-scrolling:touch}
+.fhead{padding:6px 14px 4px;display:grid;gap:8px;flex:none}
+.search{width:100%;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 14px;font-size:16px}
+.cats{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.cats button{flex:none;height:34px;padding:0 14px;border-radius:99px;border:0;background:var(--key2);color:var(--mute);font-size:14px;font-weight:500}
+.cats button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.item{display:flex;align-items:center;gap:6px;background:var(--card);border-radius:14px;padding:4px 4px 4px 14px;margin-top:8px;border:1px solid var(--line)}
+.item>button.main{flex:1;text-align:left;border:0;background:none;padding:9px 0;display:grid;gap:2px}
+.item b{font-weight:600;font-size:15px}
+.eqs{font-family:'Space Grotesk',Inter,sans-serif;color:var(--mute);font-size:15px;overflow-wrap:anywhere}
+.tag{font-size:11px;font-weight:600;color:var(--mute);margin-left:6px}
+.star{width:44px;height:44px;border:0;background:none;color:var(--mute);font-size:20px;border-radius:10px;flex:none}
+.star.on{color:var(--acc)}
+.fab{position:absolute;right:max(16px,calc(50vw - 224px));bottom:calc(18px + env(safe-area-inset-bottom));height:50px;padding:0 20px;border:0;border-radius:99px;background:var(--acc);color:var(--on);font-weight:600;box-shadow:0 6px 18px #0004}
+#v-form{position:relative}
+.vh{display:flex;align-items:center;justify-content:space-between;padding:6px 16px 0}
+.vh h2{font-size:22px;margin:0}
+.txt{border:0;background:none;color:var(--acc);font-weight:600;height:44px;padding:0 8px}
+.hi{display:flex;gap:4px;align-items:center;border-bottom:1px solid var(--line)}
+.hi>button.main{flex:1;border:0;background:none;text-align:right;padding:12px 4px;display:grid;gap:2px}
+.hi .eqs{font-size:14px}
+.hi .r{font-family:'Space Grotesk',Inter,sans-serif;font-size:24px;overflow-wrap:anywhere}
+.empty{color:var(--mute);text-align:center;padding:48px 16px}
+
+/* settings */
+.sec{margin-top:18px}
+.sec h3{font-size:13px;font-weight:600;color:var(--mute);margin:0 4px 8px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;min-height:52px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.seg{display:flex;background:var(--key2);border-radius:10px;padding:2px;flex-wrap:wrap}
+.seg button{border:0;background:none;height:34px;min-width:44px;padding:0 10px;border-radius:8px;font-size:14px;color:var(--mute);font-weight:500}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px #0002}
+.sw{display:flex;gap:8px;flex-wrap:wrap}
+.sw button{width:34px;height:34px;border-radius:50%;border:3px solid transparent}
+.sw button[aria-pressed=true]{border-color:var(--ink)}
+.tog{appearance:none;-webkit-appearance:none;width:50px;height:30px;border-radius:99px;background:var(--key2);position:relative;flex:none;margin:0;cursor:pointer;transition:background .15s}
+.tog::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:transform .15s}
+.tog:checked{background:var(--acc)}.tog:checked::after{transform:translateX(20px)}
+.pins{display:flex;flex-wrap:wrap;gap:6px;padding:12px 14px}
+.pins button{height:36px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:none;font-size:14px}
+.pins button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.pins h4{width:100%;margin:6px 0 0;font-size:12px;color:var(--mute);font-weight:600}
+.danger{color:#e5484d}
+.note{color:var(--mute);font-size:13px;padding:14px 4px}
+
+/* sheet */
+.sheet{position:fixed;inset:0;background:#0008;display:flex;align-items:flex-end;justify-content:center;z-index:9;opacity:0;transition:opacity .18s}
+.sheet[hidden]{display:none}
+.sheet.in{opacity:1}
+.panel{background:var(--bg);color:var(--ink);width:100%;max-width:480px;max-height:92dvh;overflow-y:auto;border-radius:24px 24px 0 0;
+  padding:8px 18px calc(20px + env(safe-area-inset-bottom));transform:translateY(40px);transition:transform .22s}
+.sheet.in .panel{transform:none}
+.grab{width:40px;height:5px;border-radius:9px;background:var(--key2);margin:0 auto 10px}
+.ph{display:flex;align-items:flex-start;gap:8px}
+.ph div{flex:1}
+.ph small{color:var(--mute);font-size:13px;font-weight:600}
+.ph h2{margin:0;font-size:24px;line-height:1.15}
+.eqn{font-family:'Space Grotesk',Inter,sans-serif;font-size:26px;margin:14px 0 4px;padding:14px;background:var(--card);border-radius:14px;border:1px solid var(--line);text-align:center;overflow-wrap:anywhere}
+.hint{color:var(--mute);font-size:13px;margin:8px 2px}
+.vr{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:8px}
+.vr .sym{height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);font:500 17px 'Space Grotesk',Inter,sans-serif}
+.vr.u .sym{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.fld{position:relative}
+.fld label{position:absolute;left:12px;top:5px;font-size:11px;color:var(--mute);font-weight:600;pointer-events:none}
+.fld input{width:100%;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:16px 44px 2px 12px;font-size:16px;font-family:'Space Grotesk',Inter,sans-serif}
+.vr.u .fld input{background:color-mix(in srgb,var(--acc) 10%,var(--card));color:var(--acc);font-weight:500}
+.fld .pm{position:absolute;right:4px;top:4px;width:40px;height:40px;border:0;background:none;color:var(--mute);font-size:18px}
+.unit{font-size:13px;color:var(--mute);min-width:36px}
+.out{margin-top:16px;padding:16px;border-radius:16px;background:var(--acc);color:var(--on);display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.out .l{font-weight:600}
+.out b{font:500 30px 'Space Grotesk',Inter,sans-serif;overflow-wrap:anywhere}
+.out.bad{background:var(--key2);color:var(--mute)}
+.acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.btn{height:48px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600;flex:1;white-space:nowrap}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.in2{width:100%;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px;margin-top:6px}
+.lbl{display:block;font-size:13px;font-weight:600;color:var(--mute);margin-top:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips span{background:var(--key2);border-radius:8px;padding:4px 10px;font:500 15px 'Space Grotesk',Inter,sans-serif}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="calc" aria-selected="true">Calculator</button>
+      <button role="tab" data-tab="form" aria-selected="false">Formulas</button>
+      <button role="tab" data-tab="hist" aria-selected="false">History</button>
+    </div>
+    <button class="icon" data-tab="set" aria-selected="false" aria-label="Settings">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </header>
+  <main>
+    <section class="view on" id="v-calc">
+      <div class="display idle" id="disp">
+        <div class="dtop">
+          <button class="pill" id="angBtn" aria-label="Switch angle unit">DEG</button>
+          <span class="pill m" id="memInd" hidden>M</span>
+          <span class="sp"></span>
+          <button class="pill" id="sciBtn">Scientific</button>
+        </div>
+        <div class="expr" id="expr"></div>
+        <div class="res" id="res">0</div>
+      </div>
+      <div class="shortcuts" id="shortcuts" aria-label="Shortcuts"></div>
+      <div class="sci" id="sci"></div>
+      <div class="pad" id="pad"></div>
+    </section>
+    <section class="view" id="v-form">
+      <div class="fhead">
+        <input id="q" class="search" type="search" placeholder="Search formulas and constants" autocomplete="off">
+        <div class="cats" id="cats"></div>
+      </div>
+      <div class="list" id="flist"></div>
+      <button class="fab" id="newF">+ New formula</button>
+    </section>
+    <section class="view" id="v-hist">
+      <div class="vh"><h2>History</h2><button class="txt" id="clrH">Clear</button></div>
+      <div class="list" id="hlist"></div>
+    </section>
+    <section class="view" id="v-set">
+      <div class="list" id="setb"></div>
+    </section>
+  </main>
+</div>
+<div class="sheet" id="sheet" hidden><div class="panel" id="panel" role="dialog" aria-modal="true"></div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const KEY='sci-calc-v1';
+
+/* ---------- saved state ---------- */
+const DEF={set:{theme:'auto',acc:0,angle:'deg',dp:'auto',sep:true,vib:true,size:'m',sci:true},
+  hist:[],mine:[],pins:['c:π','fn:sqrt','fn:sq','fn:pow','c:e','f:pythag','f:quad1','f:ke','c:c','c:g'],mem:0,ans:0,fv:{}};
+const S=JSON.parse(JSON.stringify(DEF));
+try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d){Object.assign(S,d);S.set={...DEF.set,...(d.set||{})}}}catch(e){}
+let saveT;
+const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},150)};
+
+/* ---------- maths engine ---------- */
+const DEG=Math.PI/180;
+const rad=x=>S.set.angle==='deg'?x*DEG:x, unrad=x=>S.set.angle==='deg'?x/DEG:x;
+const clean=x=>Math.abs(x)<1e-14?0:x;
+function gamma(z){
+  if(z<0.5)return Math.PI/(Math.sin(Math.PI*z)*gamma(1-z));
+  z-=1;const p=[0.99999999999980993,676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
+  let x=p[0];for(let i=1;i<9;i++)x+=p[i]/(z+i);
+  const t=z+7.5;return Math.sqrt(2*Math.PI)*Math.pow(t,z+0.5)*Math.exp(-t)*x;
+}
+function fact(n){if(Number.isInteger(n)){if(n<0)return NaN;if(n>170)return Infinity;let r=1;for(let i=2;i<=n;i++)r*=i;return r}return gamma(n+1)}
+const isN=(n,r)=>Number.isInteger(n)&&Number.isInteger(r)&&n>=0&&r>=0&&r<=n;
+function nCr(n,r){if(!isN(n,r))return NaN;r=Math.min(r,n-r);let x=1;for(let i=1;i<=r;i++)x=x*(n-r+i)/i;return Math.round(x)}
+function nPr(n,r){if(!isN(n,r))return NaN;let x=1;for(let i=0;i<r;i++)x*=n-i;return x}
+function pow(a,b){
+  if(a<0&&!Number.isInteger(b)){const q=1/b,qi=Math.round(q);if(Math.abs(q-qi)<1e-9&&qi%2)return -Math.pow(-a,b)}
+  return Math.pow(a,b);
+}
+const FN={
+  sin:x=>clean(Math.sin(rad(x))),cos:x=>clean(Math.cos(rad(x))),
+  tan:x=>{const r=rad(x),c=Math.cos(r);return Math.abs(c)<1e-15?NaN:clean(Math.sin(r)/c)},
+  asin:x=>unrad(Math.asin(x)),acos:x=>unrad(Math.acos(x)),atan:x=>unrad(Math.atan(x)),
+  sinh:Math.sinh,cosh:Math.cosh,tanh:Math.tanh,asinh:Math.asinh,acosh:Math.acosh,atanh:Math.atanh,
+  ln:Math.log,log:(x,b)=>b===undefined?Math.log10(x):Math.log(x)/Math.log(b),log2:Math.log2,exp:Math.exp,
+  sqrt:Math.sqrt,cbrt:Math.cbrt,root:(x,n)=>pow(x,1/n),abs:Math.abs,floor:Math.floor,ceil:Math.ceil,round:Math.round,
+  fact,nCr,nPr,mod:(a,b)=>((a%b)+b)%b,min:Math.min,max:Math.max,hypot:Math.hypot,rand:()=>Math.random()
+};
+const CONST=[
+  ['π','π','Pi',Math.PI,'','Maths'],['e','e',"Euler's number",Math.E,'','Maths'],['φ','φ','Golden ratio',(1+Math.sqrt(5))/2,'','Maths'],
+  ['c','c','Speed of light',299792458,'m/s'],['g','g','Standard gravity',9.80665,'m/s²'],['G','G','Gravitational constant',6.6743e-11,'N·m²/kg²'],
+  ['h','h','Planck constant',6.62607015e-34,'J·s'],['ħ','ħ','Reduced Planck constant',1.054571817e-34,'J·s'],
+  ['kB','k_B','Boltzmann constant',1.380649e-23,'J/K'],['NA','N_A','Avogadro constant',6.02214076e23,'1/mol'],
+  ['R','R','Gas constant',8.314462618,'J/(mol·K)'],['qe','qₑ','Elementary charge',1.602176634e-19,'C'],
+  ['me','mₑ','Electron mass',9.1093837015e-31,'kg'],['mp','mₚ','Proton mass',1.67262192369e-27,'kg'],
+  ['ε0','ε₀','Vacuum permittivity',8.8541878128e-12,'F/m'],['μ0','μ₀','Vacuum permeability',1.25663706212e-6,'N/A²'],
+  ['σ','σ','Stefan–Boltzmann constant',5.670374419e-8,'W/(m²·K⁴)'],['ke','kₑ','Coulomb constant',8.9875517923e9,'N·m²/C²'],
+  ['atm','atm','Standard atmosphere',101325,'Pa'],['au','AU','Astronomical unit',149597870700,'m'],
+].map(([id,sym,name,v,unit,cat])=>({id,sym,name,v,unit,cat:cat||'Physics'}));
+const CMAP=Object.fromEntries(CONST.map(c=>[c.id,c]));
+
+const IDRE=/^[A-Za-z_\u0370-\u03FF\u0127][A-Za-z0-9_\u0370-\u03FF\u0127]*/;
+function tokenize(s){
+  s=s.replace(/×/g,'*').replace(/÷/g,'/').replace(/[−–]/g,'-');
+  const T=[];let i=0;
+  while(i<s.length){
+    const ch=s[i];
+    if(/\s/.test(ch)){i++;continue}
+    const rest=s.slice(i);
+    let m=rest.match(/^(\d+\.?\d*|\.\d+)(E[+-]?\d+)?/);
+    if(m){T.push({t:'n',v:parseFloat(m[0])});i+=m[0].length;continue}
+    if(ch==='π'){T.push({t:'id',v:'π'});i++;continue}
+    m=rest.match(IDRE);
+    if(m){T.push({t:'id',v:m[0]});i+=m[0].length;continue}
+    if('+-*/^()!%,√'.includes(ch)){T.push({t:ch});i++;continue}
+    throw Error('Unexpected '+ch);
+  }
+  return T;
+}
+function parse(s){
+  const T=tokenize(s);let p=0;
+  const eat=t=>{if(T[p]&&T[p].t===t){p++;return true}return false};
+  const close=()=>{if(!eat(')')&&p<T.length)throw Error('Missing )')};
+  const starts=()=>{const k=T[p];return k&&(k.t==='n'||k.t==='id'||k.t==='('||k.t==='√')};
+  function expr(){let a=term();for(;;){if(eat('+'))a=['+',a,term()];else if(eat('-'))a=['-',a,term()];else return a}}
+  function term(){let a=unary();for(;;){if(eat('*'))a=['*',a,unary()];else if(eat('/'))a=['/',a,unary()];else if(starts())a=['*',a,unary()];else return a}}
+  function unary(){if(eat('-'))return['neg',unary()];if(eat('+'))return unary();return power()}
+  function power(){const b=postfix();if(eat('^'))return['^',b,unary()];return b}
+  function postfix(){let a=primary();for(;;){if(eat('!'))a=['!',a];else if(eat('%'))a=['%',a];else return a}}
+  function primary(){
+    const k=T[p++];
+    if(!k)throw Error('Incomplete');
+    if(k.t==='n')return['n',k.v];
+    if(k.t==='('){const e=expr();close();return e}
+    if(k.t==='√')return['f','sqrt',[power()]];
+    if(k.t==='id'){
+      if(FN[k.v]&&T[p]&&T[p].t==='('){
+        p++;const args=[];
+        if(!eat(')')){do args.push(expr());while(eat(','));close()}
+        return['f',k.v,args];
+      }
+      return['v',k.v];
+    }
+    throw Error('Syntax error');
+  }
+  if(!T.length)throw Error('Empty');
+  const e=expr();
+  if(p<T.length)throw Error('Syntax error');
+  return e;
+}
+function ev(n,V){
+  switch(n[0]){
+    case 'n':return n[1];
+    case 'v':{const k=n[1];if(V&&k in V)return V[k];if(k==='Ans')return S.ans;if(k==='M')return S.mem;if(CMAP[k])return CMAP[k].v;throw Error('Unknown '+k)}
+    case 'neg':return -ev(n[1],V);
+    case '+':{const a=ev(n[1],V);return n[2][0]==='%'?a*(1+ev(n[2][1],V)/100):a+ev(n[2],V)}
+    case '-':{const a=ev(n[1],V);return n[2][0]==='%'?a*(1-ev(n[2][1],V)/100):a-ev(n[2],V)}
+    case '*':return ev(n[1],V)*ev(n[2],V);
+    case '/':return ev(n[1],V)/ev(n[2],V);
+    case '^':return pow(ev(n[1],V),ev(n[2],V));
+    case '!':return fact(ev(n[1],V));
+    case '%':return ev(n[1],V)/100;
+    case 'f':{const f=FN[n[1]];return f(...n[2].map(a=>ev(a,V)))}
+  }
+  throw Error('Bad node');
+}
+function varsOf(n,set=new Set()){
+  if(n[0]==='v')set.add(n[1]);
+  else if(n[0]==='f')n[2].forEach(a=>varsOf(a,set));
+  else for(let i=1;i<n.length;i++)if(Array.isArray(n[i]))varsOf(n[i],set);
+  return set;
+}
+const calc=s=>ev(parse(s));
+
+/* ---------- number formatting ---------- */
+function fmt(x,grp=S.set.sep){
+  if(typeof x!=='number'||Number.isNaN(x))return 'Error';
+  if(!isFinite(x))return x>0?'∞':'−∞';
+  if(Object.is(x,-0))x=0;
+  const dp=S.set.dp,a=Math.abs(x);
+  let s=dp==='auto'?String(parseFloat(x.toPrecision(12))):x.toFixed(+dp);
+  if(a!==0&&(a>=1e15||a<1e-6||s.includes('e'))){
+    let [m,e]=x.toExponential(dp==='auto'?9:+dp).split('e');
+    if(dp==='auto'&&m.includes('.'))m=m.replace(/\.?0+$/,'');
+    return (m+'E'+(+e)).replace(/-/g,'−');
+  }
+  let [i,f]=s.replace('-','').split('.');
+  if(grp)i=i.replace(/\B(?=(\d{3})+(?!\d))/g,',');
+  return (x<0?'−':'')+i+(f?'.'+f:'');
+}
+const raw=x=>String(parseFloat(x.toPrecision(15))).replace('e+','E').replace('e','E');
+
+/* ---------- keys and insertable items ---------- */
+const INS={
+  sin:['sin',' sin(','sin('],cos:['cos',' cos(','cos('],tan:['tan',' tan(','tan('],
+  asin:['sin⁻¹',' asin(','sin⁻¹('],acos:['cos⁻¹',' acos(','cos⁻¹('],atan:['tan⁻¹',' atan(','tan⁻¹('],
+  sinh:['sinh',' sinh(','sinh('],cosh:['cosh',' cosh(','cosh('],tanh:['tanh',' tanh(','tanh('],
+  asinh:['sinh⁻¹',' asinh(','sinh⁻¹('],acosh:['cosh⁻¹',' acosh(','cosh⁻¹('],atanh:['tanh⁻¹',' atanh(','tanh⁻¹('],
+  sq:['x²','^2','²',1],cube:['x³','^3','³',1],pow:['xʸ','^','^',1],yroot:['ʸ√x','^(1/','^(1/',1],inv:['1/x','^(-1)','⁻¹',1],
+  sqrt:['√',' sqrt(','√('],cbrt:['∛',' cbrt(','∛('],ln:['ln',' ln(','ln('],exp:['eˣ',' e^(','e^('],
+  log:['log',' log(','log('],p10:['10ˣ',' 10^(',' 10^('],log2:['log₂',' log2(','log₂('],abs:['|x|',' abs(','abs('],
+  fact:['x!','!','!',1],mod:['mod',' mod(','mod('],ncr:['nCr',' nCr(','nCr('],npr:['nPr',' nPr(','nPr('],
+  hyp:['hypot',' hypot(','hypot('],round:['round',' round(','round('],
+  lp:['(','(','('],rp:[')',')',')',1],comma:[',',',',',',1],ee:['EE','E','E',1],
+  ans:['Ans',' Ans ','Ans'],rand:['Rand',' rand()','rand()'],
+};
+const FNPICK=['sin','cos','tan','asin','acos','atan','sinh','cosh','tanh','sq','cube','pow','yroot','inv','sqrt','cbrt','ln','exp','log','p10','log2','abs','fact','mod','ncr','npr','hyp','round','ans','rand'];
+const PAD=[['AC','ac','fn'],['⌫','bs','fn'],['%','pct','fn'],['÷','/','op'],['7'],['8'],['9'],['×','*','op'],['4'],['5'],['6'],['−','-','op'],['1'],['2'],['3'],['+','+','op'],['±','neg'],['0'],['.','dot'],['=','eq','eq']];
+const SCI=['2nd','deg',['sin','asin'],['cos','acos'],['tan','atan'],['c:π','c:e'],
+  ['sq','cube'],['pow','yroot'],['sqrt','cbrt'],['ln','exp'],['log','p10'],['inv','abs'],
+  'lp','rp','comma',['fact','mod'],['ncr','npr'],'ee',
+  ['mplus','mminus'],['mr','mc'],['sinh','asinh'],['cosh','acosh'],['tanh','atanh'],['ans','rand']];
+const ACT={'2nd':'2nd',deg:'DEG',mplus:'M+',mminus:'M−',mr:'MR',mc:'MC'};
+
+/* ---------- formulas ---------- */
+const CATS={m:'Maths',$:'Money',p:'Physics',u:'My formulas'};
+const FORM=[
+['circle','m','Circle area','A = π*r^2','A|Area|u²;r|Radius|u|5'],
+['circ','m','Circumference','C = 2*π*r','C|Circumference|u;r|Radius|u|5'],
+['rect','m','Rectangle area','A = l*w','A|Area|u²;l|Length|u|4;w|Width|u|3'],
+['tri','m','Triangle area','A = b*h/2','A|Area|u²;b|Base|u|6;h|Height|u|4'],
+['trap','m','Trapezium area','A = (a+b)/2*h','A|Area|u²;a|Side a|u|3;b|Side b|u|5;h|Height|u|4'],
+['sphv','m','Sphere volume','V = 4/3*π*r^3','V|Volume|u³;r|Radius|u|3'],
+['spha','m','Sphere surface area','A = 4*π*r^2','A|Surface area|u²;r|Radius|u|3'],
+['cyl','m','Cylinder volume','V = π*r^2*h','V|Volume|u³;r|Radius|u|2;h|Height|u|5'],
+['cone','m','Cone volume','V = π*r^2*h/3','V|Volume|u³;r|Radius|u|2;h|Height|u|5'],
+['pythag','m','Pythagoras','c = sqrt(a^2+b^2)','c|Hypotenuse|u;a|Side a|u|3;b|Side b|u|4'],
+['cosine','m','Law of cosines','c = sqrt(a^2+b^2-2*a*b*cos(C))','c|Side c|u;a|Side a|u|5;b|Side b|u|7;C|Angle C|ang|60'],
+['sine','m','Law of sines','a/sin(A) = b/sin(B)','b|Side b|u;a|Side a|u|5;A|Angle A|ang|30;B|Angle B|ang|45'],
+['quad1','m','Quadratic root x₁','x = (-b+sqrt(b^2-4*a*c))/(2*a)','x|Root x₁|;a|a||1;b|b||-3;c|c||2'],
+['quad2','m','Quadratic root x₂','x = (-b-sqrt(b^2-4*a*c))/(2*a)','x|Root x₂|;a|a||1;b|b||-3;c|c||2'],
+['dist','m','Distance between points','d = sqrt((x2-x1)^2+(y2-y1)^2)','d|Distance|;x1|x₁||1;y1|y₁||2;x2|x₂||4;y2|y₂||6'],
+['slope','m','Slope of a line','m = (y2-y1)/(x2-x1)','m|Slope|;x1|x₁||1;y1|y₁||2;x2|x₂||4;y2|y₂||8'],
+['line','m','Straight line','y = m*x+b','y|y|;m|Slope||2;x|x||3;b|Intercept||1'],
+['arith','m','Arithmetic sequence','an = a1+(n-1)*d','an|nth term|;a1|First term||2;n|Term number n||10;d|Difference||3'],
+['geom','m','Geometric sequence','an = a1*q^(n-1)','an|nth term|;a1|First term||2;n|Term number n||8;q|Ratio||3'],
+['pctchg','$','Percentage change','p = (b-a)/a*100','p|Change|%;a|Old value||80;b|New value||100'],
+['pctof','$','Percentage of a value','y = p/100*x','y|Result|;p|Percent|%|15;x|Of value||240'],
+['disc','$','Discounted price','y = x*(1-p/100)','y|Sale price|;x|Price||80;p|Discount|%|25'],
+['simple','$','Simple interest','I = P*r*t/100','I|Interest|;P|Principal||1000;r|Rate|%/yr|5;t|Time|yr|3'],
+['comp','$','Compound interest','A = P*(1+r/(100*n))^(n*t)','A|Final amount|;P|Principal||1000;r|Rate|%/yr|5;n|Compounds per year||12;t|Time|yr|10'],
+['loan','$','Loan monthly payment','M = P*(r/1200)/(1-(1+r/1200)^(-12*y))','M|Monthly payment|;P|Loan amount||20000;r|Rate|%/yr|6;y|Term|yr|5'],
+['speed','p','Speed','v = d/t','v|Speed|m/s;d|Distance|m|100;t|Time|s|9.58'],
+['accel','p','Acceleration','a = (v-u)/t','a|Acceleration|m/s²;v|Final speed|m/s|20;u|Initial speed|m/s|0;t|Time|s|5'],
+['suvat1','p','Displacement (SUVAT)','s = u*t+a*t^2/2','s|Displacement|m;u|Initial speed|m/s|0;t|Time|s|3;a|Acceleration|m/s²|9.81'],
+['suvat2','p','Final speed (SUVAT)','v = sqrt(u^2+2*a*s)','v|Final speed|m/s;u|Initial speed|m/s|0;a|Acceleration|m/s²|9.81;s|Displacement|m|20'],
+['fall','p','Free-fall time','t = sqrt(2*h/g)','t|Time|s;h|Height|m|20;g|Gravity|m/s²|9.81'],
+['proj','p','Projectile range','R = v^2*sin(2*θ)/g','R|Range|m;v|Launch speed|m/s|20;θ|Launch angle|ang|45;g|Gravity|m/s²|9.81'],
+['newton','p',"Newton's second law",'F = m*a','F|Force|N;m|Mass|kg|10;a|Acceleration|m/s²|2'],
+['weight','p','Weight','W = m*g','W|Weight|N;m|Mass|kg|70;g|Gravity|m/s²|9.81'],
+['mom','p','Momentum','p = m*v','p|Momentum|kg·m/s;m|Mass|kg|2;v|Velocity|m/s|5'],
+['ke','p','Kinetic energy','E = m*v^2/2','E|Energy|J;m|Mass|kg|2;v|Speed|m/s|3'],
+['pe','p','Potential energy','E = m*g*h','E|Energy|J;m|Mass|kg|2;g|Gravity|m/s²|9.81;h|Height|m|10'],
+['work','p','Work done','W = F*d*cos(θ)','W|Work|J;F|Force|N|50;d|Distance|m|4;θ|Angle|ang|0'],
+['power','p','Power','P = W/t','P|Power|W;W|Work|J|600;t|Time|s|30'],
+['eff','p','Efficiency','η = Eo/Ei*100','η|Efficiency|%;Eo|Useful output|J|300;Ei|Energy input|J|500'],
+['centri','p','Centripetal acceleration','a = v^2/r','a|Acceleration|m/s²;v|Speed|m/s|10;r|Radius|m|5'],
+['grav','p',"Newton's gravitation",'F = G*m1*m2/r^2','F|Force|N;m1|Mass 1|kg|5.972E24;m2|Mass 2|kg|70;r|Distance|m|6.371E6'],
+['pend','p','Pendulum period','T = 2*π*sqrt(L/g)','T|Period|s;L|Length|m|1;g|Gravity|m/s²|9.81'],
+['hooke','p',"Hooke's law",'F = k*x','F|Force|N;k|Spring constant|N/m|200;x|Extension|m|0.05'],
+['dens','p','Density','ρ = m/V','ρ|Density|kg/m³;m|Mass|kg|5;V|Volume|m³|0.002'],
+['press','p','Pressure','P = F/A','P|Pressure|Pa;F|Force|N|500;A|Area|m²|0.25'],
+['hydro','p','Fluid pressure','P = ρ*g*h','P|Pressure|Pa;ρ|Density|kg/m³|1000;g|Gravity|m/s²|9.81;h|Depth|m|10'],
+['gas','p','Ideal gas law','P*V = n*R*T','P|Pressure|Pa;V|Volume|m³|0.0224;n|Amount|mol|1;T|Temperature|K|273.15'],
+['heat','p','Heat energy','Q = m*c*dT','Q|Heat|J;m|Mass|kg|1;c|Specific heat|J/(kg·K)|4186;dT|Temperature change|K|10'],
+['ohm','p',"Ohm's law",'V = I*R','V|Voltage|V;I|Current|A|2;R|Resistance|Ω|10'],
+['epow','p','Electrical power','P = V*I','P|Power|W;V|Voltage|V|230;I|Current|A|5'],
+['par','p','Parallel resistors','R = 1/(1/R1+1/R2)','R|Total resistance|Ω;R1|R₁|Ω|100;R2|R₂|Ω|220'],
+['coul','p',"Coulomb's law",'F = ke*q1*q2/r^2','F|Force|N;q1|Charge 1|C|1E-6;q2|Charge 2|C|2E-6;r|Distance|m|0.1'],
+['wave','p','Wave speed','v = f*λ','v|Speed|m/s;f|Frequency|Hz|440;λ|Wavelength|m|0.78'],
+['freq','p','Frequency and period','f = 1/T','f|Frequency|Hz;T|Period|s|0.02'],
+['photon','p','Photon energy','E = h*f','E|Energy|J;f|Frequency|Hz|5E14'],
+['emc','p','Mass–energy','E = m*c^2','E|Energy|J;m|Mass|kg|1'],
+['lens','p','Thin lens','f = 1/(1/u+1/v)','f|Focal length|m;u|Object distance|m|0.3;v|Image distance|m|0.6'],
+['snell','p',"Snell's law",'n1*sin(θ1) = n2*sin(θ2)','θ2|Refraction angle|ang;n1|Index n₁||1;θ1|Incidence angle|ang|30;n2|Index n₂||1.33'],
+].map(([id,cat,name,eq,v])=>({id,cat,name,eq,v:v.split(';').map(s=>{const [sym,label,unit='',def='1']=s.split('|');return {sym,label,unit,def}})}));
+const allF=()=>FORM.concat(S.mine);
+const getF=id=>allF().find(f=>f.id===id);
+const SUBS={dT:'ΔT',an:'aₙ',a1:'a₁',Eo:'E_out',Ei:'E_in',ke:'kₑ'};
+const subd=d=>'₀₁₂₃₄₅₆₇₈₉'[d];
+const symP=s=>SUBS[s]||s.replace(/^([^\d]+)(\d)$/,(m,a,d)=>a+subd(d));
+function pretty(eq){
+  return eq.replace(/[A-Za-z_\u0370-\u03FF\u0127][A-Za-z0-9_\u0370-\u03FF\u0127]*/g,w=>w==='sqrt'?'√':FN[w]?w:symP(w))
+    .replace(/\^2(?![\d.])/g,'²').replace(/\^3(?![\d.])/g,'³').replace(/\*/g,'·').replace(/-/g,'−');
+}
+const unitP=u=>u==='ang'?(S.set.angle==='deg'?'°':'rad'):u;
+const CC={};
+function comp(F){
+  if(CC[F.id]&&CC[F.id].eq===F.eq)return CC[F.id];
+  const parts=F.eq.split('=');
+  if(parts.length!==2)throw Error('Use exactly one =');
+  return CC[F.id]={eq:F.eq,L:parse(parts[0]),R:parse(parts[1])};
+}
+function fstate(F){
+  let st=S.fv[F.id];
+  if(!st||!F.v.some(v=>v.sym===st.u)){st=S.fv[F.id]={u:F.v[0].sym,vals:{}}}
+  for(const v of F.v)if(!(v.sym in st.vals))st.vals[v.sym]=v.def;
+  return st;
+}
+function solve(F){
+  const st=fstate(F);let C;
+  try{C=comp(F)}catch(e){return{err:e.message}}
+  const vals={};
+  for(const v of F.v){
+    if(v.sym===st.u)continue;
+    const s=String(st.vals[v.sym]??'').trim();
+    if(!s)return{err:'Enter '+v.label.toLowerCase()};
+    let x;try{x=calc(s)}catch(e){x=NaN}
+    if(!Number.isFinite(x))return{err:'Check '+v.label.toLowerCase()};
+    vals[v.sym]=x;
+  }
+  const u=st.u,{L,R}=C;
+  try{
+    let x;
+    if(L[0]==='v'&&L[1]===u&&!varsOf(R).has(u))x=ev(R,vals);
+    else if(R[0]==='v'&&R[1]===u&&!varsOf(L).has(u))x=ev(L,vals);
+    else x=numSolve(L,R,u,vals,+st.last||1);
+    if(!Number.isFinite(x))return{err:'No real answer for these values'};
+    st.last=x;return{x};
+  }catch(e){return{err:'Cannot solve: '+e.message}}
+}
+function numSolve(L,R,u,vals,guess){
+  const f=x=>{const V={...vals,[u]:x};return ev(L,V)-ev(R,V)};
+  const sc=x=>{const V={...vals,[u]:x};return Math.max(1e-300,Math.abs(ev(L,V))+Math.abs(ev(R,V)))};
+  const good=x=>Number.isFinite(x)&&Math.abs(f(x))<=1e-9*sc(x);
+  const newton=x=>{
+    for(let i=0;i<120;i++){
+      const fx=f(x);if(!Number.isFinite(fx))return NaN;
+      if(fx===0)return x;
+      const h=1e-6*(Math.abs(x)+1e-6),d=(f(x+h)-f(x-h))/(2*h);
+      if(!Number.isFinite(d)||d===0)return NaN;
+      const nx=x-fx/d;if(!Number.isFinite(nx))return NaN;
+      if(Math.abs(nx-x)<=1e-13*(1+Math.abs(x))){x=nx;break}
+      x=nx;
+    }
+    return good(x)?x:NaN;
+  };
+  for(const g of [guess,1,10,0.1,100,1e3,1e-3,1e6,-1,-10]){const r=newton(g);if(Number.isFinite(r))return r}
+  for(const sg of [1,-1]){
+    let px=null,pf=null;
+    for(let k=-12;k<=15;k+=0.125){
+      const x=sg*Math.pow(10,k),fx=f(x);
+      if(Number.isFinite(fx)){
+        if(pf!==null&&Math.sign(fx)!==Math.sign(pf)){
+          let a=px,b=x,fa=pf;
+          for(let i=0;i<200;i++){const m=(a+b)/2,fm=f(m);if(Math.sign(fm)===Math.sign(fa)){a=m;fa=fm}else b=m}
+          const r=(a+b)/2;if(good(r))return r;
+        }
+        px=x;pf=fx;
+      }else{px=null;pf=null}
+    }
+  }
+  return NaN;
+}
+
+/* ---------- calculator state ---------- */
+let P=[],done=false,second=false,tab='calc',openId=null,errMsg='';
+const disp=$('#disp'),exprEl=$('#expr'),resEl=$('#res');
+const text=()=>P.map(x=>x.t).join('');
+const tryEval=s=>{try{const v=calc(s);return typeof v==='number'?v:null}catch(e){return null}};
+const vib=()=>{if(S.set.vib)try{navigator.vibrate&&navigator.vibrate(8)}catch(e){}};
+const numPiece=x=>({t:x<0?'('+raw(x)+')':raw(x),d:x<0?'('+fmt(x,false)+')':fmt(x,false),n:x>=0});
+function fit(el,len,big){
+  const sizes=big?[[9,46],[12,40],[15,34],[19,28],[25,23]]:[[12,38],[16,32],[21,27],[28,23]];
+  let fs=big?20:20;for(const [l,s] of sizes)if(len<=l){fs=s;break}
+  el.style.fontSize=fs+'px';
+}
+function rCalc(){
+  const d=P.map(x=>x.d).join('');
+  exprEl.textContent=done?d+' =':d;
+  disp.classList.toggle('done',done);
+  disp.classList.toggle('idle',!done&&!P.length);
+  disp.classList.toggle('err',!!errMsg);
+  let r;
+  if(errMsg)r=errMsg;
+  else if(done)r=fmt(S.ans);
+  else if(!P.length)r='0';
+  else{const v=tryEval(text());r=v===null?'':(P.length===1&&P[0].n?'':'= '+fmt(v))}
+  resEl.textContent=r;
+  if(done||!P.length)fit(resEl,r.length,true);else{fit(exprEl,d.length,false);resEl.style.fontSize=''}
+  if(!done&&P.length)resEl.style.fontSize='';
+  exprEl.scrollTop=exprEl.scrollHeight;
+  $('#angBtn').textContent=S.set.angle==='deg'?'DEG':'RAD';
+  $('#memInd').hidden=!S.mem;
+}
+function begin(cont){
+  errMsg='';
+  if(done){done=false;P=cont?[numPiece(S.ans)]:[]}
+}
+function add(piece,cont){begin(cont);P.push(piece);rCalc()}
+function insertIns(id){
+  if(id.startsWith('c:')){const c=CMAP[id.slice(2)];if(c)add({t:' '+c.id+' ',d:c.sym});return}
+  const it=INS[id];if(!it)return;
+  add({t:it[1],d:it[2],n:id==='ee'},!!it[3]);
+}
+function trailingNum(){let i=P.length;while(i>0&&P[i-1].n)i--;return i}
+function press(a){
+  vib();
+  if(/^\d$/.test(a))return add({t:a,d:a,n:true});
+  switch(a){
+    case 'dot':{begin(false);const i=trailingNum();const s=P.slice(i).map(x=>x.t).join('');if(s.includes('.')||s.includes('E'))return;add(i===P.length?{t:'0.',d:'0.',n:true}:{t:'.',d:'.',n:true});return}
+    case '+':case '-':return add({t:a,d:a==='-'?'−':'+'},true);
+    case '*':return add({t:'*',d:'×'},true);
+    case '/':return add({t:'/',d:'÷'},true);
+    case 'pct':return add({t:'%',d:'%'},true);
+    case 'ac':P=[];done=false;errMsg='';return rCalc();
+    case 'bs':if(done||errMsg){P=[];done=false;errMsg=''}else P.pop();return rCalc();
+    case 'neg':{
+      if(done){const v=-S.ans;done=false;P=[numPiece(v)];return rCalc()}
+      errMsg='';const i=trailingNum();
+      if(i>0&&P[i-1].t==='(-')P.splice(i-1,1);else P.splice(i,0,{t:'(-',d:'(−'});
+      return rCalc();
+    }
+    case 'eq':return equals();
+    case '2nd':second=!second;return rSci();
+    case 'deg':S.set.angle=S.set.angle==='deg'?'rad':'deg';save();rSci();return rCalc();
+    case 'mplus':case 'mminus':{
+      const v=done?S.ans:tryEval(text());if(v===null||!Number.isFinite(v))return;
+      S.mem+=a==='mplus'?v:-v;save();second=false;rSci();return rCalc();
+    }
+    case 'mr':return add({t:' M ',d:'M'});
+    case 'mc':S.mem=0;save();second=false;rSci();return rCalc();
+  }
+  insertIns(a);
+  if(second){second=false;rSci()}
+}
+function equals(){
+  if(!P.length||done)return;
+  let v;
+  try{v=calc(text())}catch(e){errMsg=/Incomplete|Empty/.test(e.message)?'Incomplete expression':/Unknown/.test(e.message)?e.message:'Syntax error'}
+  if(!errMsg&&!Number.isFinite(v))errMsg=Number.isNaN(v)?'Math error':'Result too large';
+  if(errMsg){rCalc();disp.classList.remove('shake');void disp.offsetWidth;disp.classList.add('shake');return}
+  S.hist.unshift({d:P.map(x=>x.d).join(''),t:text(),r:v,at:Date.now()});
+  S.hist=S.hist.slice(0,200);
+  S.ans=v;done=true;save();rCalc();
+}
+
+/* ---------- render pieces ---------- */
+function rPad(){
+  $('#pad').innerHTML=PAD.map(([l,a=l,c=''])=>`<button class="k ${c}" data-k="${esc(a)}" aria-label="${esc(l)}">${esc(l)}</button>`).join('');
+}
+function labelOf(id){
+  if(ACT[id])return id==='deg'?(S.set.angle==='deg'?'DEG':'RAD'):ACT[id];
+  if(id.startsWith('c:'))return CMAP[id.slice(2)].sym;
+  return INS[id][0];
+}
+function rSci(){
+  const el=$('#sci');
+  el.hidden=!S.set.sci;
+  $('#v-calc').classList.toggle('nosci',!S.set.sci);
+  $('#sciBtn').textContent=S.set.sci?'Basic':'Scientific';
+  el.innerHTML=SCI.map(k=>{
+    const pair=Array.isArray(k),id=pair?k[second?1:0]:k;
+    const cls=(k==='2nd'&&second?' on':'')+(pair&&second?' alt':'');
+    return `<button class="k${cls}" data-k="${esc(id)}">${esc(labelOf(id))}</button>`;
+  }).join('');
+}
+function pinLabel(p){
+  const [k,id]=[p.slice(0,p.indexOf(':')),p.slice(p.indexOf(':')+1)];
+  if(k==='fn')return INS[id]?INS[id][0]:null;
+  if(k==='c')return CMAP[id]?CMAP[id].sym:null;
+  const F=getF(id);return F?F.name:null;
+}
+function rShort(){
+  $('#shortcuts').innerHTML=S.pins.map(p=>{const l=pinLabel(p);if(!l)return '';const k=p.split(':')[0];
+    return `<button class="chip ${k}" data-pin="${esc(p)}">${esc(l)}</button>`}).join('')+
+    `<button class="chip add" data-pin="edit">+ Edit shortcuts</button>`;
+}
+function runPin(p){
+  if(p==='edit'){show('set');setTimeout(()=>{const el=document.getElementById('pinsec');el&&el.scrollIntoView({behavior:'smooth'})},50);return}
+  const i=p.indexOf(':'),k=p.slice(0,i),id=p.slice(i+1);
+  if(k==='fn')press(id);else if(k==='c')insertIns(p);else openF(id);
+}
+const togglePin=p=>{const i=S.pins.indexOf(p);if(i<0)S.pins.push(p);else S.pins.splice(i,1);save();rShort()};
+
+/* ---------- formulas list ---------- */
+let cat='all';
+function rCats(){
+  const cs=[['all','All'],['m','Maths'],['$','Money'],['p','Physics'],['const','Constants'],['u','My formulas'],['pin','Pinned']];
+  $('#cats').innerHTML=cs.map(([k,l])=>`<button data-cat="${k}" aria-pressed="${cat===k}">${l}</button>`).join('');
+}
+function rList(){
+  const q=$('#q').value.trim().toLowerCase();
+  const m=s=>!q||s.toLowerCase().includes(q);
+  let html='';
+  const fs=allF().filter(F=>(cat==='all'||cat===F.cat||(cat==='pin'&&S.pins.includes('f:'+F.id)))&&(m(F.name)||m(F.eq)));
+  html+=fs.map(F=>{const on=S.pins.includes('f:'+F.id);
+    return `<div class="item"><button class="main" data-open="${esc(F.id)}"><b>${esc(F.name)}<span class="tag">${esc(CATS[F.cat]||'')}</span></b><span class="eqs">${esc(pretty(F.eq))}</span></button><button class="star${on?' on':''}" data-star="f:${esc(F.id)}" aria-label="Pin ${esc(F.name)}" aria-pressed="${on}">${on?'★':'☆'}</button></div>`}).join('');
+  if(cat==='all'||cat==='const'||cat==='pin'){
+    const cs=CONST.filter(c=>(cat!=='pin'||S.pins.includes('c:'+c.id))&&(m(c.name)||m(c.sym)));
+    html+=cs.map(c=>{const on=S.pins.includes('c:'+c.id);
+      return `<div class="item"><button class="main" data-const="${esc(c.id)}"><b>${esc(c.name)}<span class="tag">Constant</span></b><span class="eqs">${esc(c.sym)} = ${esc(fmt(c.v))} ${esc(c.unit)}</span></button><button class="star${on?' on':''}" data-star="c:${esc(c.id)}" aria-label="Pin ${esc(c.name)}" aria-pressed="${on}">${on?'★':'☆'}</button></div>`}).join('');
+  }
+  if(cat==='u'&&!S.mine.length)html=`<p class="empty">No formulas of your own yet.<br>Tap “+ New formula” to add one, for example <b>y = m*x + b</b>.</p>`;
+  else if(!html)html=`<p class="empty">Nothing matches “${esc(q)}”.</p>`;
+  $('#flist').innerHTML=html;
+}
+
+/* ---------- formula sheet ---------- */
+const sheet=$('#sheet'),panel=$('#panel');
+function openSheet(){sheet.hidden=false;requestAnimationFrame(()=>sheet.classList.add('in'))}
+function closeSheet(){sheet.classList.remove('in');openId=null;setTimeout(()=>{if(!sheet.classList.contains('in'))sheet.hidden=true},200)}
+function openF(id){const F=getF(id);if(!F)return;openId=id;rSheet();openSheet()}
+function rSheet(){
+  const F=getF(openId);if(!F)return closeSheet();
+  const st=fstate(F),on=S.pins.includes('f:'+F.id);
+  panel.innerHTML=`<div class="grab"></div>
+  <div class="ph"><div><small>${esc(CATS[F.cat]||'')}</small><h2>${esc(F.name)}</h2></div><button class="icon" data-close aria-label="Close">✕</button></div>
+  <div class="eqn">${esc(pretty(F.eq))}</div>
+  <p class="hint">Tap a symbol to choose what to solve for. Inputs accept maths too, like 2π or 3E8.</p>
+  ${F.v.map(v=>{const u=v.sym===st.u;return `<div class="vr${u?' u':''}" data-row="${esc(v.sym)}">
+    <button class="sym" data-solve="${esc(v.sym)}" aria-label="Solve for ${esc(v.label)}" aria-pressed="${u}">${esc(symP(v.sym))}</button>
+    <div class="fld"><label for="fv-${esc(v.sym)}">${esc(v.label)}${u?' · answer':''}</label><input id="fv-${esc(v.sym)}" data-var="${esc(v.sym)}" inputmode="decimal" autocomplete="off" ${u?'readonly':''} value="${u?'':esc(st.vals[v.sym])}">${u?'':`<button class="pm" data-pm="${esc(v.sym)}" aria-label="Make negative">±</button>`}</div>
+    <span class="unit">${esc(unitP(v.unit))}</span></div>`}).join('')}
+  <div class="out" id="fout"></div>
+  <div class="acts">
+    <button class="btn pri" data-use>Use in calculator</button>
+    <button class="btn" data-star="f:${esc(F.id)}">${on?'★ Pinned':'☆ Pin to shortcuts'}</button>
+    ${F.cat==='u'?`<button class="btn danger" data-del="${esc(F.id)}">Delete</button>`:''}
+  </div>`;
+  rOut();
+}
+function rOut(){
+  const F=getF(openId);if(!F)return;
+  const st=fstate(F),r=solve(F),out=$('#fout'),v=F.v.find(x=>x.sym===st.u);
+  const inp=document.getElementById('fv-'+st.u);
+  if(r.err){out.className='out bad';out.innerHTML=`<span>${esc(r.err)}</span>`;if(inp)inp.value='';return}
+  out.className='out';
+  out.innerHTML=`<span class="l">${esc(symP(v.sym))} =</span><b>${esc(fmt(r.x))}</b><span>${esc(unitP(v.unit))}</span>`;
+  if(inp)inp.value=fmt(r.x,false);
+}
+function newFormSheet(){
+  openId=null;
+  panel.innerHTML=`<div class="grab"></div>
+  <div class="ph"><div><small>My formulas</small><h2>New formula</h2></div><button class="icon" data-close aria-label="Close">✕</button></div>
+  <label class="lbl" for="nfName">Name</label><input class="in2" id="nfName" placeholder="Fuel cost" autocomplete="off">
+  <label class="lbl" for="nfEq">Equation (use * for times, ^ for powers)</label><input class="in2" id="nfEq" placeholder="C = d/100*L*p" autocomplete="off" style="font-family:'Space Grotesk',Inter,sans-serif">
+  <p class="hint" id="nfInfo">Any name you use becomes an input. Built-in constants such as π, e, c, g, G and h are filled in for you; functions like sqrt(), sin() and log() work too.</p>
+  <div class="chips" id="nfVars"></div>
+  <div class="acts"><button class="btn pri" id="nfSave">Save formula</button></div>`;
+  openSheet();
+  setTimeout(()=>$('#nfName').focus(),250);
+}
+function nfCheck(){
+  const eq=$('#nfEq').value,box=$('#nfVars');
+  try{
+    const parts=eq.split('=');if(parts.length!==2)throw Error('Write it as one equation with a single =, like y = 2*x + 1');
+    const vs=[...varsOf(parse(parts[0])),...varsOf(parse(parts[1]))].filter((v,i,a)=>a.indexOf(v)===i&&!CMAP[v]&&v!=='Ans'&&v!=='M');
+    if(!vs.length)throw Error('Add at least one variable');
+    box.innerHTML=vs.map(v=>`<span>${esc(symP(v))}</span>`).join('');
+    return vs;
+  }catch(e){box.innerHTML=eq.trim()?`<span style="color:var(--acc)">${esc(e.message)}</span>`:'';return null}
+}
+
+/* ---------- history and settings ---------- */
+function rHist(){
+  $('#hlist').innerHTML=S.hist.length?S.hist.map((h,i)=>`<div class="hi"><button class="main" data-h="${i}" aria-label="Use result ${esc(fmt(h.r))}"><span class="eqs">${esc(h.d)} =</span><span class="r">${esc(fmt(h.r))}</span></button><button class="txt" data-he="${i}">Edit</button></div>`).join('')
+    :`<p class="empty">Your calculations will appear here.<br>Tap one to reuse its answer.</p>`;
+}
+const ACC=[['#ff5a4e','#fff','Coral'],['#3d7bff','#fff','Blue'],['#14a873','#fff','Green'],['#f5a524','#1b1300','Amber'],['#ff2e7e','#fff','Pink'],['#8b5cf6','#fff','Violet']];
+const seg=(key,opts)=>`<div class="seg">${opts.map(([v,l])=>`<button data-set="${key}" data-v="${v}" aria-pressed="${String(S.set[key])===String(v)}">${l}</button>`).join('')}</div>`;
+let resetArm=false;
+function rSet(){
+  const pin=(p,l)=>`<button data-pt="${esc(p)}" aria-pressed="${S.pins.includes(p)}">${esc(l)}</button>`;
+  $('#setb').innerHTML=`
+  <div class="sec"><h3>Appearance</h3><div class="box">
+    <div class="row"><span>Theme</span>${seg('theme',[['auto','Auto'],['light','Light'],['dark','Dark']])}</div>
+    <div class="row"><span>Accent colour</span><div class="sw">${ACC.map((a,i)=>`<button style="background:${a[0]}" data-acc="${i}" aria-label="${a[2]}" aria-pressed="${S.set.acc===i}"></button>`).join('')}</div></div>
+    <div class="row"><span>Key size</span>${seg('size',[['s','Small'],['m','Medium'],['l','Large']])}</div>
+    <div class="row"><span>Scientific keys</span><input type="checkbox" class="tog" data-chk="sci" ${S.set.sci?'checked':''} aria-label="Show scientific keys"></div>
+  </div></div>
+  <div class="sec"><h3>Calculation</h3><div class="box">
+    <div class="row"><span>Angles</span>${seg('angle',[['deg','Degrees'],['rad','Radians']])}</div>
+    <div class="row"><span>Decimals</span>${seg('dp',[['auto','Auto'],['2','2'],['4','4'],['6','6'],['10','10']])}</div>
+    <div class="row"><span>Thousands separator</span><input type="checkbox" class="tog" data-chk="sep" ${S.set.sep?'checked':''} aria-label="Thousands separator"></div>
+    <div class="row"><span>Vibrate on tap</span><input type="checkbox" class="tog" data-chk="vib" ${S.set.vib?'checked':''} aria-label="Vibrate on tap"></div>
+  </div></div>
+  <div class="sec" id="pinsec"><h3>Shortcuts above the keypad</h3><div class="box"><div class="pins">
+    <h4>Functions</h4>${FNPICK.map(id=>pin('fn:'+id,INS[id][0])).join('')}
+    <h4>Constants</h4>${CONST.map(c=>pin('c:'+c.id,c.sym+' · '+c.name)).join('')}
+    <h4>Formulas</h4>${allF().map(F=>pin('f:'+F.id,F.name)).join('')}
+  </div></div></div>
+  <div class="sec"><h3>Data</h3><div class="box">
+    <div class="row"><span>Memory: ${esc(fmt(S.mem))}</span><button class="txt" data-x="mc">Clear memory</button></div>
+    <div class="row"><span>${S.hist.length} saved calculations</span><button class="txt" data-x="hist">Clear history</button></div>
+    <div class="row"><span>Reset all settings, shortcuts and formulas</span><button class="txt danger" data-x="reset">${resetArm?'Tap again to confirm':'Reset'}</button></div>
+  </div></div>
+  <div class="sec"><h3>Get the app</h3><div class="box">
+    <div class="row"><span>Android app, iPhone app and home-screen install</span><a class="txt" style="display:inline-flex;align-items:center;text-decoration:none" href="https://eferurhobo.github.io/scientific-calculator/" target="_blank" rel="noopener">Download</a></div>
+  </div></div>
+  <p class="note">Everything is saved on this device only. Keyboard works too: digits, + − * / ^ ( ) ! %, Enter for =, Backspace and Esc.</p>`;
+}
+function applyLook(){
+  const b=document.body,a=ACC[S.set.acc]||ACC[0];
+  if(S.set.theme==='auto')delete b.dataset.t;else b.dataset.t=S.set.theme;
+  b.style.setProperty('--acc',a[0]);b.style.setProperty('--on',a[1]);
+  b.style.setProperty('--ks',{s:.86,m:1,l:1.14}[S.set.size]||1);
+}
+
+/* ---------- navigation ---------- */
+function show(t){
+  tab=t;
+  document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+t));
+  if(t==='form'){rCats();rList()}
+  if(t==='hist')rHist();
+  if(t==='set')rSet();
+  if(t==='calc'){rShort();rCalc()}
+}
+function useNumber(x){
+  if(!Number.isFinite(x))return;
+  closeSheet();show('calc');
+  begin(false);
+  const last=P[P.length-1];
+  if(last&&(last.n||last.t===')'))P.push({t:'*',d:'×'});
+  P.push(numPiece(x));rCalc();
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button,[data-close]');
+  if(e.target===sheet){closeSheet();return}
+  if(!b)return;
+  const d=b.dataset;
+  if(d.k!==undefined)return press(d.k);
+  if(d.tab)return show(d.tab);
+  if(d.pin)return runPin(d.pin);
+  if(b.id==='angBtn')return press('deg');
+  if(b.id==='sciBtn'){S.set.sci=!S.set.sci;save();return rSci()}
+  if(d.cat){cat=d.cat;rCats();return rList()}
+  if(d.open)return openF(d.open);
+  if(d.const){const c=CMAP[d.const];show('calc');insertIns('c:'+c.id);return}
+  if(d.star){togglePin(d.star);if(openId)rSheet();if(tab==='form')rList();return}
+  if(d.close!==undefined)return closeSheet();
+  if(d.solve){const F=getF(openId),st=fstate(F);const r=solve(F);if(!r.err)st.vals[st.u]=raw(r.x);st.u=d.solve;st.last=+st.vals[d.solve]||st.last;save();return rSheet()}
+  if(d.pm){const F=getF(openId),st=fstate(F),inp=document.getElementById('fv-'+d.pm);let s=inp.value.trim();s=s.startsWith('-')||s.startsWith('−')?s.slice(1):'-'+s;inp.value=s;st.vals[d.pm]=s;save();return rOut()}
+  if(d.use!==undefined){const r=solve(getF(openId));if(!r.err)useNumber(r.x);return}
+  if(d.del){S.mine=S.mine.filter(f=>f.id!==d.del);S.pins=S.pins.filter(p=>p!=='f:'+d.del);delete S.fv[d.del];save();closeSheet();rList();return}
+  if(b.id==='newF')return newFormSheet();
+  if(b.id==='nfSave'){
+    const name=$('#nfName').value.trim(),eq=$('#nfEq').value.trim(),vs=nfCheck();
+    if(!name){$('#nfName').focus();$('#nfInfo').textContent='Give your formula a name.';return}
+    if(!vs)return;
+    const id='u'+Date.now().toString(36);
+    S.mine.push({id,cat:'u',name,eq,v:vs.map(s=>({sym:s,label:s,unit:'',def:'1'}))});
+    save();cat='u';rCats();rList();openF(id);return;
+  }
+  if(d.h!==undefined){const h=S.hist[+d.h];if(h)useNumber(h.r);return}
+  if(d.he!==undefined){const h=S.hist[+d.he];if(h){show('calc');P=[{t:h.t,d:h.d}];done=false;errMsg='';rCalc()}return}
+  if(b.id==='clrH'){S.hist=[];save();return rHist()}
+  if(d.set){S.set[d.set]=d.v;save();applyLook();rSet();rSci();rCalc();return}
+  if(d.acc!==undefined){S.set.acc=+d.acc;save();applyLook();return rSet()}
+  if(d.pt){togglePin(d.pt);b.setAttribute('aria-pressed',S.pins.includes(d.pt));return}
+  if(d.x==='mc'){S.mem=0;save();return rSet()}
+  if(d.x==='hist'){S.hist=[];save();return rSet()}
+  if(d.x==='reset'){
+    if(!resetArm){resetArm=true;rSet();setTimeout(()=>{resetArm=false;if(tab==='set')rSet()},4000);return}
+    resetArm=false;Object.assign(S,JSON.parse(JSON.stringify(DEF)));save();applyLook();rSci();rShort();rSet();return;
+  }
+});
+document.addEventListener('change',e=>{
+  const c=e.target.dataset&&e.target.dataset.chk;
+  if(c){S.set[c]=e.target.checked;save();rSci();rCalc()}
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='q')return rList();
+  if(t.id==='nfEq')return nfCheck();
+  if(t.dataset.var&&openId){const st=fstate(getF(openId));st.vals[t.dataset.var]=t.value;save();rOut()}
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!sheet.hidden){closeSheet();return}
+  if(tab!=='calc'||!sheet.hidden||e.target.matches('input')||e.metaKey||e.ctrlKey||e.altKey)return;
+  const k=e.key,map={'+':'+','-':'-','*':'*','x':'*','/':'/','%':'pct','.':'dot',',':'comma','^':'pow','(':'lp',')':'rp','!':'fact','Enter':'eq','=':'eq','Backspace':'bs','Escape':'ac','Delete':'ac'};
+  if(/^\d$/.test(k)){press(k);e.preventDefault()}
+  else if(map[k]){press(map[k]);e.preventDefault()}
+});
+let sy=null;
+panel.addEventListener('touchstart',e=>{sy=panel.scrollTop<=0?e.touches[0].clientY:null},{passive:true});
+panel.addEventListener('touchend',e=>{if(sy!==null&&e.changedTouches[0].clientY-sy>90)closeSheet();sy=null},{passive:true});
+
+/* ---------- start ---------- */
+window.calcEval=s=>fmt(calc(s));
+window.calcSolve=(id,u,vals)=>{const F=getF(id),st=fstate(F);st.u=u;Object.assign(st.vals,vals||{});return solve(F)};
+function start(d){
+  d=d||{};
+  if(Array.isArray(d.P)){P=d.P;done=!!d.done}
+  applyLook();rPad();rSci();
+  show(['calc','form','hist','set'].includes(d.tab)?d.tab:'calc');
+  if(d.openId&&getF(d.openId))openF(d.openId);
+}
+const hot=window.claude&&window.claude.hot;
+if(hot&&hot.snapshot)hot.snapshot(()=>({P,done,tab,openId}));
+if(hot&&hot.ready)hot.ready(start);else start(hot&&hot.data);
+}
+</script>
+</body>
+</html>

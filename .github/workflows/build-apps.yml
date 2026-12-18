@@ -1,0 +1,89 @@
+name: Build apps
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'resources/**', 'package.json', 'package-lock.json', 'capacitor.config.json', '.github/workflows/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run android
+      - name: Set version
+        run: |
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/ScientificCalculator.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/ScientificCalculator.apk
+
+  ios:
+    name: iOS app (unsigned)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run ios
+      - name: Build app
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION=1.0.${{ github.run_number }} CURRENT_PROJECT_VERSION=${{ github.run_number }} build
+      - name: Package IPA
+        run: |
+          mkdir -p Payload dist
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry dist/ScientificCalculator-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: dist/ScientificCalculator-unsigned.ipa
+
+  release:
+    name: Publish release
+    needs: [android, ios]
+    if: ${{ always() && needs.android.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+      - run: ls -la dist
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Scientific Calculator 1.0.${{ github.run_number }}
+          make_latest: true
+          files: dist/*
+          body: |
+            **Android:** download `ScientificCalculator.apk` on your phone and open it. Allow "install unknown apps" if asked.
+            **iPhone:** the easiest way is to open https://eferurhobo.github.io/scientific-calculator/app/ in Safari and choose Share → Add to Home Screen.
+            `ScientificCalculator-unsigned.ipa` is for sideloading tools such as AltStore or Sideloadly.

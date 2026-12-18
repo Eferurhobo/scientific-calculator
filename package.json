@@ -1,0 +1,19 @@
+{
+  "name": "scientific-calculator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mobile scientific calculator packaged for Android and iOS with Capacitor",
+  "scripts": {
+    "android": "cap add android && capacitor-assets generate --android --iconBackgroundColor '#ff5a4e' --iconBackgroundColorDark '#ff5a4e' --splashBackgroundColor '#111318' --splashBackgroundColorDark '#111318' && cap sync android",
+    "ios": "cap add ios && capacitor-assets generate --ios --iconBackgroundColor '#ff5a4e' --iconBackgroundColorDark '#ff5a4e' --splashBackgroundColor '#111318' --splashBackgroundColorDark '#111318' && cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/ios": "9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "9.2.0"
+  }
+}
