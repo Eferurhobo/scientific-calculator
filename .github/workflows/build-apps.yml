@@ -5,13 +5,39 @@ on:
     branches: [main]
     paths: ['app/**', 'resources/**', 'package.json', 'package-lock.json', 'capacitor.config.json', '.github/workflows/**']
   workflow_dispatch:
+    inputs:
+      upload_to_app_store:
+        description: Upload the signed iOS build to App Store Connect (TestFlight). Does not submit it for review.
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
+  secrets-check:
+    name: Check store signing secrets
+    runs-on: ubuntu-latest
+    outputs:
+      android: ${{ steps.check.outputs.android }}
+      ios: ${{ steps.check.outputs.ios }}
+    steps:
+      - id: check
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ASC_KEY: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$KS" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ]; then echo "android=true" >> "$GITHUB_OUTPUT"; else echo "::notice::Android signing secrets not set, so no Play Store bundle this run"; fi
+          if [ -n "$ASC_KEY" ] && [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER" ] && [ -n "$TEAM" ]; then echo "ios=true" >> "$GITHUB_OUTPUT"; else echo "::notice::App Store Connect secrets not set, so no signed iOS build this run"; fi
+
   android:
-    name: Android APK
+    name: Android APK and Play Store bundle
+    needs: secrets-check
     runs-on: ubuntu-latest
     steps:
       - name: Get code
@@ -42,6 +68,31 @@ jobs:
         with:
           name: android
           path: dist/ScientificCalculator.apk
+      - name: Build signed Play Store bundle (AAB)
+        if: needs.secrets-check.outputs.android == 'true'
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          ./gradlew bundleRelease --no-daemon
+          KS="$RUNNER_TEMP/upload-keystore.jks"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS"
+          AAB=app/build/outputs/bundle/release/app-release.aab
+          jarsigner -keystore "$KS" -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEY_PASSWORD \
+            -sigalg SHA256withRSA -digestalg SHA-256 "$AAB" "$ANDROID_KEY_ALIAS"
+          jarsigner -verify "$AAB" | tail -1
+          rm -f "$KS"
+          mkdir -p ../dist-store
+          cp "$AAB" ../dist-store/ScientificCalculator-${{ github.run_number }}.aab
+      - name: Save Play Store bundle
+        if: needs.secrets-check.outputs.android == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-play-store-bundle
+          path: dist-store/*.aab
 
   ios:
     name: iOS app (unsigned)
@@ -73,6 +124,65 @@ jobs:
         with:
           name: ios
           path: dist/ScientificCalculator-unsigned.ipa
+
+  ios-store:
+    name: iOS App Store build (signed)
+    needs: secrets-check
+    if: needs.secrets-check.outputs.ios == 'true'
+    runs-on: macos-latest
+    steps:
+      - name: Get code
+        run: |
+          git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" src
+          shopt -s dotglob && mv src/* . && rmdir src
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run ios
+      - name: iPhone only, and declare no custom encryption
+        run: |
+          sed -i '' 's/TARGETED_DEVICE_FAMILY = "1,2";/TARGETED_DEVICE_FAMILY = 1;/g' ios/App/App.xcodeproj/project.pbxproj
+          /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" ios/App/App/Info.plist
+      - name: Archive and sign
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          DESTINATION: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_to_app_store && 'upload' || 'export' }}
+        run: |
+          KEY="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" "${AUTH[@]}" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            MARKETING_VERSION=1.0.${{ github.run_number }} CURRENT_PROJECT_VERSION=${{ github.run_number }} archive
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>destination</key><string>${DESTINATION}</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportPath dist-store \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" "${AUTH[@]}"
+          rm -f "$KEY"
+          echo "::notice::Signed iOS build 1.0.${{ github.run_number }} (${DESTINATION})"
+      - name: Save signed IPA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-app-store
+          path: dist-store/*.ipa
+          if-no-files-found: ignore
 
   release:
     name: Publish release

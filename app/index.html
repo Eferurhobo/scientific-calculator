@@ -12,9 +12,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-title" content="Calculator">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;500&display=swap" rel="stylesheet">
+<link href="fonts/fonts.css" rel="stylesheet">
 <style>
 :root{color-scheme:light dark}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -748,9 +746,9 @@ function rSet(){
     <div class="row"><span>${S.hist.length} saved calculations</span><button class="txt" data-x="hist">Clear history</button></div>
     <div class="row"><span>Reset all settings, shortcuts and formulas</span><button class="txt danger" data-x="reset">${resetArm?'Tap again to confirm':'Reset'}</button></div>
   </div></div>
-  <div class="sec"><h3>Get the app</h3><div class="box">
+  ${window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()?'':`  <div class="sec"><h3>Get the app</h3><div class="box">
     <div class="row"><span>Android app, iPhone app and home-screen install</span><a class="txt" style="display:inline-flex;align-items:center;text-decoration:none" href="https://eferurhobo.github.io/scientific-calculator/" target="_blank" rel="noopener">Download</a></div>
-  </div></div>
+  </div></div>`}
   <p class="note">Everything is saved on this device only. Keyboard works too: digits, + − * / ^ ( ) ! %, Enter for =, Backspace and Esc.</p>`;
 }
 function applyLook(){
